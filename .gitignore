@@ -1,0 +1,8 @@
+/target
+
+# Isolated downstream fixtures; lockfiles are intentionally committed.
+/.pnpm-store
+/tests/downstream/*/node_modules
+/tests/downstream/*/target
+/tests/downstream/sveltekit/.svelte-kit
+/tests/downstream/sveltekit/build

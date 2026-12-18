@@ -1,0 +1,47 @@
+[tasks.test]
+run = ["cargo test --locked --test downstream", "python3 -B scripts/test-downstream-runner.py"]
+description = "Run harness and runner tests without Docker"
+
+[tasks.test-apache]
+run = "bash scripts/test-downstream.sh apache"
+description = "Differential baseline against Linux Apache in Docker (macOS/Linux)"
+
+[tasks.test-downstream]
+run = "bash scripts/test-downstream.sh"
+description = "Differential baselines in Docker; optionally select deployments from tests/downstream/topologies.tsv"
+
+[tasks.test-downstream-search]
+run = "ROUTE_GUARD_DOWNSTREAM_SEED=${ROUTE_GUARD_DOWNSTREAM_SEED:-random} bash scripts/test-downstream.sh"
+description = "Downstream baselines plus seeded composed-mutation search; set ROUTE_GUARD_DOWNSTREAM_SEED and ROUTE_GUARD_DOWNSTREAM_BUDGET to reproduce"
+
+[tasks.test-express]
+run = "bash scripts/test-downstream.sh express"
+description = "Differential baseline against Express in Docker"
+
+[tasks.test-axum]
+run = "bash scripts/test-downstream.sh axum"
+description = "Differential baseline against Axum in Docker"
+
+[tasks.test-sveltekit]
+run = "bash scripts/test-downstream.sh sveltekit"
+description = "Differential baseline against SvelteKit adapter-node in Docker"
+
+[tasks.test-nginx-apache]
+run = "bash scripts/test-downstream.sh nginx-apache"
+description = "Two-decode NGINX normalized-URI proxy to Apache baseline"
+
+[tasks.test-nginx-express]
+run = "bash scripts/test-downstream.sh nginx-express"
+description = "NGINX decoded-URI proxy to Express delimiter-reparsing baseline"
+
+[tasks.test-tomcat-spring]
+run = "bash scripts/test-downstream.sh tomcat-spring"
+description = "Tomcat and Spring MVC native PathPattern routing baseline"
+
+[tasks.test-go]
+run = "bash scripts/test-downstream.sh go"
+description = "Go standard-library net/http.ServeMux downstream baseline"
+
+[tasks.test-nginx-go]
+run = "bash scripts/test-downstream.sh nginx-go"
+description = "NGINX decoded-URI proxy to Go ServeMux baseline"
