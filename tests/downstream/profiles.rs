@@ -39,6 +39,12 @@ pub struct Profile {
     pub ablations: &'static [Ablation],
 }
 
+impl Profile {
+    pub fn requires_post_origin(&self) -> bool {
+        self.backend == "sveltekit"
+    }
+}
+
 const SENSITIVE: DeploymentSettings = DeploymentSettings {
     case: CaseSensitivity::Sensitive,
     decode: DecodeDepth::UpToOne,

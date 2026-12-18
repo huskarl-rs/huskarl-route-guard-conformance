@@ -67,15 +67,20 @@ Docker daemons are unsupported: the published address must be local loopback.
 
 | Fixture | Profiles | Parsing configuration |
 |---|---|---|
-| Apache 2.4.68 | `Off`, `On`, `NoDecode` | `AllowEncodedSlashes` as named; `MergeSlashes On` |
-| Express 5.2.1 | `Default`, `Sensitive`, `Insensitive` | Unmodified `express.Router()`, or explicit case declaration with `strict: true` |
-| Go 1.27.1 | `ServeMux` | Standard-library `net/http.ServeMux`; modern method/wildcard patterns |
-| NGINX 1.28.0 → Go 1.27.1 | `DecodedUri` | Normalized-URI forwarding to the same ServeMux fixture |
+| Apache 2.4.72 | `Off`, `On`, `NoDecode` | `AllowEncodedSlashes` as named; `MergeSlashes On` |
+| Express 5.3.0 | `Default`, `Sensitive`, `Insensitive` | Unmodified `express.Router()`, or explicit case declaration with `strict: true` |
+| Go 1.27.5 | `ServeMux` | Standard-library `net/http.ServeMux`; modern method/wildcard patterns |
+| NGINX 1.30.9 → Go 1.27.5 | `DecodedUri` | Normalized-URI forwarding to the same ServeMux fixture |
 | Axum 0.8.9 | `Sensitive` | Native routes and fallback; no rewriting middleware |
-| SvelteKit 2.70.3 / adapter-node 5.5.7 | `Sensitive` | Production rest-parameter endpoints |
-| NGINX 1.28.0 → Apache 2.4.68 | `DecodedUri` | `proxy_pass http://origin$uri$is_args$args`; origin encoded slashes `On` |
-| Tomcat 11.0.26 / Spring MVC 7.0.8 | `PathPattern` | Case-sensitive `PathPatternParser`; encoded slash rejected; backslash disabled |
-| NGINX 1.28.0 → Express 5.2.1 | `DecodedUri` | Same proxy configuration; case-sensitive, strict Express router |
+| SvelteKit 3.5.3 / adapter-node 6.0.7 | `Sensitive` | Production rest-parameter endpoints |
+| NGINX 1.30.9 → Apache 2.4.72 | `DecodedUri` | `proxy_pass http://origin$uri$is_args$args`; origin encoded slashes `On` |
+| Tomcat 11.0.30 / Spring MVC 7.1.1 | `PathPattern` | Case-sensitive `PathPatternParser`; encoded slash rejected; backslash disabled |
+| NGINX 1.30.9 → Express 5.3.0 | `DecodedUri` | Same proxy configuration; case-sensitive, strict Express router |
+
+SvelteKit 3 checks the request origin before routing POSTs. The harness sends
+`Origin: http://localhost` to match the fixture's configured origin for POST
+routing tests. Separate originless POST probes to `/admin/probe.txt` and
+`/files/probe.txt` must return 403 without a route ID.
 
 Direct guard profiles and NGINX–Express declare `UpToOne`; NGINX–Apache and
 NGINX–Go declare `UpToTwo`. Express
@@ -116,7 +121,7 @@ The proxy fixtures are independent of the selected origin:
 
 - `nginx-decoded`: the existing normalized `$uri$is_args$args` forwarding behavior.
 - `nginx-raw`: the same pinned NGINX, forwarding `$request_uri`.
-- `apache-proxy`: pinned Apache 2.4.68, native `mod_proxy_http`, `ProxyPass ... nocanon`,
+- `apache-proxy`: pinned Apache 2.4.72, native `mod_proxy_http`, `ProxyPass ... nocanon`,
   `AllowEncodedSlashes NoDecode`, and `MergeSlashes On`. Upstream connection pooling
   is disabled with `disablereuse=On`; `KeepAlive Off` controls only client
   connections. This avoids pooled-connection close races producing intermittent

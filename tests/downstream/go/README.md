@@ -1,6 +1,6 @@
 # Go standard-library router
 
-This fixture uses Go 1.27.1's `net/http.Server` and `http.ServeMux`, with modern
+This fixture uses Go 1.27.5's `net/http.Server` and `http.ServeMux`, with modern
 method and wildcard patterns (`GODEBUG=httpmuxgo121=0`). The multi-platform Go
 builder image is pinned by digest; the runtime contains only the static binary.
 There are no third-party modules or path-rewriting middleware.
@@ -14,7 +14,7 @@ bare path and an end-anchored trailing-slash form (`/{$}`), so the latter does
 not accidentally become a subtree exception. Handlers return only fixed route
 identities; the Rust harness independently assigns policies.
 
-The [ServeMux documentation](https://pkg.go.dev/net/http@go1.27.1#ServeMux)
+The [ServeMux documentation](https://pkg.go.dev/net/http@go1.27.5#ServeMux)
 describes segment-by-segment unescaping and path-cleaning redirects. Fixed probes
 pin these differences in the actual server:
 

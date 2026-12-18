@@ -6,8 +6,8 @@ and independent route-ID assertions used by the other fixtures apply here.
 
 ## Pinned environment
 
-- Tomcat embedded core and annotations API 11.0.26.
-- Spring Framework/MVC 7.0.8; every runtime JAR, including transitive dependencies,
+- Tomcat embedded core and annotations API 11.0.30.
+- Spring Framework/MVC 7.1.1; every runtime JAR, including transitive dependencies,
   is recorded in `dependencies.sha256`. The image build compares the entire
   generated JAR checksum list, rejecting missing, extra, or changed artifacts.
 - Maven 3.9.11 and Temurin Java 21 images are pinned by multi-platform digest.

@@ -140,16 +140,27 @@ struct Response {
     route_id: Option<String>,
 }
 
-fn request(address: SocketAddr, path: &str, method: &Method) -> std::io::Result<Response> {
+#[derive(Clone, Copy)]
+struct Fixture {
+    address: SocketAddr,
+    same_origin_post: bool,
+}
+
+fn request(fixture: Fixture, path: &str, method: &Method) -> std::io::Result<Response> {
     // The generated corpus never contains request-line delimiters.
     assert!(!path.bytes().any(|b| b.is_ascii_whitespace()));
     let timeout = Duration::from_secs(5);
-    let mut stream = TcpStream::connect_timeout(&address, timeout)?;
+    let mut stream = TcpStream::connect_timeout(&fixture.address, timeout)?;
     stream.set_read_timeout(Some(timeout))?;
     stream.set_write_timeout(Some(timeout))?;
+    let origin = if fixture.same_origin_post && *method == Method::POST {
+        "Origin: http://localhost\r\n"
+    } else {
+        ""
+    };
     write!(
         stream,
-        "{method} {path} HTTP/1.0\r\nHost: localhost\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        "{method} {path} HTTP/1.0\r\nHost: localhost\r\n{origin}Content-Length: 0\r\nConnection: close\r\n\r\n"
     )?;
     let mut bytes = Vec::new();
     stream.take(64 * 1024).read_to_end(&mut bytes)?;
@@ -185,10 +196,10 @@ fn request(address: SocketAddr, path: &str, method: &Method) -> std::io::Result<
     })
 }
 
-fn wait_until_ready(address: SocketAddr) {
+fn wait_until_ready(fixture: Fixture) {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
-        match request(address, "/public/probe.txt", &Method::GET) {
+        match request(fixture, "/public/probe.txt", &Method::GET) {
             Ok(response) if response.status == 200 && response.body == "public" => return,
             result => assert!(
                 Instant::now() < deadline,
@@ -354,7 +365,24 @@ fn downstream_baseline() {
     let backend = std::env::var("ROUTE_GUARD_DOWNSTREAM_BACKEND").expect("backend");
     let profile = std::env::var("ROUTE_GUARD_DOWNSTREAM_PROFILE").expect("profile");
     let deployment = profiles::find(&backend, &profile);
-    wait_until_ready(address);
+    let fixture = Fixture {
+        address,
+        same_origin_post: deployment.requires_post_origin(),
+    };
+    wait_until_ready(fixture);
+
+    // Check origin enforcement separately from the router's method handling.
+    if fixture.same_origin_post {
+        let originless = Fixture {
+            address,
+            same_origin_post: false,
+        };
+        for path in ["/admin/probe.txt", "/files/probe.txt"] {
+            let response = request(originless, path, &Method::POST).unwrap();
+            assert_eq!(response.status, 403, "originless POST {path}");
+            assert!(response.route_id.is_none(), "originless POST {path}");
+        }
+    }
 
     let nested = router(Layout::Nested, deployment.guard);
     for (path, marker, policy) in [
@@ -367,7 +395,7 @@ fn downstream_baseline() {
         ("/foo/secret/bar", "parameterized", Policy::Public),
     ] {
         assert_eq!(*nested.resolve(path, &Method::GET).unwrap().rule(), policy);
-        let response = request(address, path, &Method::GET).unwrap();
+        let response = request(fixture, path, &Method::GET).unwrap();
         assert_eq!(response.status, 200, "{profile}: {path}");
         assert_eq!(response.body, marker, "{profile}: {path}");
     }
@@ -380,7 +408,7 @@ fn downstream_baseline() {
             "/files/private/probe.txt",
         ] {
             let resolution = guard.resolve(path, &method);
-            let response = request(address, path, &method).unwrap();
+            let response = request(fixture, path, &method).unwrap();
             if method == Method::HEAD
                 || deployment.guard.static_post
                 || path == "/files/probe.txt"
@@ -414,7 +442,7 @@ fn downstream_baseline() {
             }
         }
     }
-    compare_corpus(address, deployment);
+    compare_corpus(fixture, deployment);
 }
 
 fn response_policy(response: &Response) -> Option<Policy> {
@@ -468,7 +496,7 @@ struct Confusion {
     path: String,
 }
 
-fn compare_corpus(address: SocketAddr, deployment: &Profile) {
+fn compare_corpus(fixture: Fixture, deployment: &Profile) {
     let mut report = std::env::var_os("ROUTE_GUARD_DOWNSTREAM_REPORT")
         .map(|path| File::create(path).expect("create downstream report"));
     if let Some(report) = &mut report {
@@ -489,7 +517,7 @@ fn compare_corpus(address: SocketAddr, deployment: &Profile) {
         None => println!("shared corpus: {} paths", paths.len()),
     }
     let mut responses = characterize_corpus(&paths, &mut report, |path, method| {
-        request(address, path, method)
+        request(fixture, path, method)
             .unwrap_or_else(|error| panic!("characterization/{method}/{path:?}: {error}"))
     });
     let mut families: BTreeMap<(&str, &str), FamilyStats> = BTreeMap::new();
@@ -501,7 +529,7 @@ fn compare_corpus(address: SocketAddr, deployment: &Profile) {
             .entry((Method::GET, probe.path.to_owned()))
             .or_insert_with(|| {
                 let response =
-                    request(address, probe.path, &Method::GET).expect("parsing probe response");
+                    request(fixture, probe.path, &Method::GET).expect("parsing probe response");
                 response_policy(&response);
                 if let Some(report) = &mut report {
                     writeln!(
@@ -654,7 +682,7 @@ fn compare_corpus(address: SocketAddr, deployment: &Profile) {
         );
         // Unexpected mismatches only: removal witnesses are expected confusion.
         for case in &unexpected {
-            let shrunk = shrink_confusion(address, &mut responses, settings, case);
+            let shrunk = shrink_confusion(fixture, &mut responses, settings, case);
             shrink_report.record(candidate, case, &shrunk, &corpus[&case.path]);
         }
         if required_witness.is_some() && !witness_observed {
@@ -729,13 +757,13 @@ fn write_family_report(families: &BTreeMap<(&str, &str), FamilyStats>) {
 /// Minimizes an unexpected mismatch against the live backend. Any accepted
 /// policy mismatch counts as still failing; it need not keep the same policies.
 fn shrink_confusion(
-    address: SocketAddr,
+    fixture: Fixture,
     responses: &mut HashMap<(Method, String), Response>,
     settings: DeploymentSettings,
     case: &Confusion,
 ) -> (shrink::Shrunk, Policy, Policy) {
     shrink_confusion_with(responses, settings, case, |path, method| {
-        request(address, path, method)
+        request(fixture, path, method)
     })
 }
 
